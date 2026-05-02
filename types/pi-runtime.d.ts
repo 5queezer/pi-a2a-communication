@@ -135,6 +135,7 @@ export interface AssistantMessage {
 }
 
 export interface Context {
+  /** Optional system prompt. Callers may omit it for model calls that only need message context. */
   systemPrompt?: string;
   messages: Message[];
   tools?: unknown[];
@@ -142,7 +143,7 @@ export interface Context {
 
 export function complete(
   model: unknown,
-  params: { systemPrompt: string; messages: Message[] },
+  params: { systemPrompt?: string; messages: Message[] },
   options: CompleteOptions
 ): Promise<CompleteResult>;
 

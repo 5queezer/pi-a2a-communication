@@ -26,6 +26,7 @@ const DEFAULTS: A2AConfig = {
   server: {
     enabled: false,
     port: 10000,
+    // Safe local default. Set to "0.0.0.0" only for multi-node use and pair it with bearer/apiKey auth.
     host: "127.0.0.1",
     basePath: "/a2a",
   },

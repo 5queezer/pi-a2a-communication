@@ -49,6 +49,7 @@ const DEFAULT_CONFIG: Partial<A2AConfig> = {
   server: {
     enabled: false,
     port: 10000,
+    // Safe local default. Set to "0.0.0.0" only for multi-node use and pair it with bearer/apiKey auth.
     host: "127.0.0.1",
     basePath: "/a2a",
   },
@@ -85,6 +86,15 @@ export default function (pi: ExtensionAPI) {
 
     // Initialize A2A server if enabled
     if (config.server?.enabled) {
+      if (config.security?.defaultScheme === "none") {
+        const host = config.server.host || "127.0.0.1";
+        const isLoopback = host === "127.0.0.1" || host === "localhost" || host === "::1";
+        const message = isLoopback
+          ? "A2A server auth is disabled for loopback-only local development."
+          : "A2A server auth is disabled on a non-loopback host. Configure bearer/apiKey auth before exposing this port.";
+        ctx.ui?.notify?.(message, isLoopback ? "warning" : "error");
+        console.warn(`[pi-a2a] ${message}`);
+      }
       a2aServer = new A2AServer(config.server, config.security, ctx);
       await a2aServer.start();
       ctx.ui?.notify?.(`A2A server started on ${config.server.host}:${config.server.port}`, "info");

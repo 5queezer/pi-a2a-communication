@@ -20,6 +20,7 @@ import type {
   ClientConfig,
   SecurityConfig,
   AgentCard,
+  Artifact,
 } from "./types.js";
 
 /**
@@ -133,10 +134,11 @@ export class A2AClient {
           }
         } else if (update.type === "artifact_update") {
           // Artifact update
-          latestTask = {
-            ...(latestTask || { id: update.taskId, contextId: update.contextId, status: { state: "working" } }),
-            artifacts: [...(latestTask?.artifacts || []), update.artifact],
-          } as A2ATask;
+            const artifacts = this.mergeArtifacts(latestTask?.artifacts || [], update.artifact);
+            latestTask = {
+              ...(latestTask || { id: update.taskId, contextId: update.contextId, status: { state: "working" } }),
+              artifacts,
+            } as A2ATask;
           onUpdate({
             id: update.taskId,
             contextId: update.contextId,
@@ -505,6 +507,17 @@ export class A2AClient {
   }
 
   /**
+   * Merge task artifacts without duplicating repeated SSE artifact updates.
+   */
+  private mergeArtifacts(existing: Artifact[], artifact: Artifact): Artifact[] {
+    const byId = new Set(existing.map((item) => item.artifactId));
+    if (byId.has(artifact.artifactId)) {
+      return existing.map((item) => item.artifactId === artifact.artifactId ? artifact : item);
+    }
+    return [...existing, artifact];
+  }
+
+  /**
    * Build authentication header from scheme
    */
   private buildAuthHeader(scheme: { type: string; scheme?: string; name?: string; location?: string }): string | null {
@@ -516,7 +529,9 @@ export class A2AClient {
         break;
       case "apiKey":
                 if (scheme.location === "header") {
-                    return this.security.apiKey ? `${scheme.name} ${this.security.apiKey}` : null;
+                    return this.security.apiKey && scheme.name?.trim()
+                        ? `${scheme.name} ${this.security.apiKey}`
+                        : null;
                 }
         break;
     }

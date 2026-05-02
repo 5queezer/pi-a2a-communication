@@ -580,11 +580,11 @@ export class A2AServer {
       ],
     };
 
-    const response = await completeSimple(model as never, context, {
+    const response = await completeSimple(model, context, {
       apiKey: auth.apiKey,
       headers: auth.headers,
       timeoutMs: this.config.taskTimeout ?? 120000,
-    } as never);
+    });
 
     const text = this.assistantText(response);
     return text || "Pi completed the A2A task but returned no text output.";
