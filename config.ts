@@ -26,7 +26,7 @@ const DEFAULTS: A2AConfig = {
   server: {
     enabled: false,
     port: 10000,
-    host: "0.0.0.0",
+    host: "127.0.0.1",
     basePath: "/a2a",
   },
   discovery: {
@@ -36,7 +36,7 @@ const DEFAULTS: A2AConfig = {
     timeout: 10000,
   },
   security: {
-    defaultScheme: "bearer",
+    defaultScheme: "none",
     verifySsl: true,
   },
 };

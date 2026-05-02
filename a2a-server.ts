@@ -10,6 +10,8 @@ import * as https from "node:https";
 import * as fs from "node:fs";
 import { URL } from "node:url";
 import type { ExtensionContext } from "@mariozechner/pi-coding-agent";
+import { completeSimple } from "@mariozechner/pi-ai";
+import type { AssistantMessage, Context as LlmContext } from "@mariozechner/pi-ai";
 import type { 
   ServerConfig, 
   SecurityConfig, 
@@ -156,20 +158,26 @@ export class A2AServer {
         return;
       }
 
-      // Check authentication
-      if (!this.isAuthenticated(req)) {
-        this.sendError(res, 401, "Unauthorized");
-        return;
-      }
-
       // Route requests
       if (path === "/.well-known/agent-card") {
         await this.handleAgentCard(req, res);
       } else if (path === "/sendMessage" || path === "/sendStreamingMessage") {
+        if (!this.isAuthenticated(req)) {
+          this.sendError(res, 401, "Unauthorized");
+          return;
+        }
         await this.handleSendMessage(req, res, path === "/sendStreamingMessage");
       } else if (path.startsWith("/tasks/")) {
+        if (!this.isAuthenticated(req)) {
+          this.sendError(res, 401, "Unauthorized");
+          return;
+        }
         await this.handleTaskRequest(req, res, path);
       } else if (path === "/tasks") {
+        if (!this.isAuthenticated(req)) {
+          this.sendError(res, 401, "Unauthorized");
+          return;
+        }
         await this.handleListTasks(req, res);
       } else {
         this.sendError(res, 404, "Not Found");
@@ -234,8 +242,14 @@ export class A2AServer {
       res.setHeader("Connection", "keep-alive");
       res.writeHead(200);
 
-      // Send initial task state
-      this.sendSSE(res, { type: "task", task });
+      // Send initial task state without using a `task` event because older
+      // clients treated any task event as terminal and resolved too early.
+      this.sendSSE(res, {
+        type: "status_update",
+        taskId: task.id,
+        contextId: task.contextId || "",
+        status: task.status,
+      });
 
       // Process task asynchronously
       this.processTaskStreaming(task, res).catch(error => {
@@ -544,9 +558,40 @@ export class A2AServer {
    * Execute a task using pi's capabilities
    */
   private async executePiTask(message: string): Promise<string> {
-    // This would integrate with pi's actual task execution
-    // For now, return a placeholder
-    return `[A2A Task Result]\n\nMessage received: ${message}\n\nThis is a placeholder response from the A2A server. In a full implementation, this would execute the task using pi's capabilities.`;
+    const model = this.ctx.model;
+    if (!model) {
+      throw new Error("Pi model is not available in the extension context");
+    }
+
+    const apiKey = await this.ctx.modelRegistry.getApiKey(model);
+    const context: LlmContext = {
+      systemPrompt:
+        "You are the Pi coding agent responding to an Agent2Agent (A2A) request. " +
+        "Answer concisely. If the request needs filesystem or tool access, explain that this A2A bridge currently provides model-only execution.",
+      messages: [
+        {
+          role: "user",
+          content: message,
+          timestamp: Date.now(),
+        },
+      ],
+    };
+
+    const response = await completeSimple(model as never, context, {
+      apiKey,
+      timeoutMs: this.config.taskTimeout ?? 120000,
+    });
+
+    const text = this.assistantText(response);
+    return text || "Pi completed the A2A task but returned no text output.";
+  }
+
+  private assistantText(message: AssistantMessage): string {
+    return message.content
+      .filter((part): part is { type: "text"; text: string } => part.type === "text")
+      .map((part) => part.text)
+      .join("\n")
+      .trim();
   }
 
   /**
@@ -586,9 +631,9 @@ export class A2AServer {
 
     switch (this.security.defaultScheme) {
       case "bearer":
-        return authHeader === `Bearer ${this.security.bearerToken}`;
+        return !!this.security.bearerToken && authHeader === `Bearer ${this.security.bearerToken}`;
       case "apiKey":
-        return authHeader === `ApiKey ${this.security.apiKey}`;
+        return !!this.security.apiKey && authHeader === `ApiKey ${this.security.apiKey}`;
       default:
         return false;
     }

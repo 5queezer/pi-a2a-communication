@@ -95,6 +95,7 @@ export class A2AClient {
       const abortController = new AbortController();
       const requestId = request.id as string;
       this.pendingStreams.set(requestId, abortController);
+      let latestTask: A2ATask | null = null;
 
       // Add abort signal listener
       if (options.signal) {
@@ -107,18 +108,35 @@ export class A2AClient {
 
       this.sendStreamingRequest(agent, request, abortController.signal, (update) => {
         if (update.type === "task") {
-          // Task complete
-          this.pendingStreams.delete(requestId);
-          resolve(update.task);
+          latestTask = update.task;
+          onUpdate(update.task);
+          const state = update.task.status?.state;
+          if (state && ["completed", "failed", "canceled", "rejected"].includes(state)) {
+            this.pendingStreams.delete(requestId);
+            resolve(update.task);
+          }
         } else if (update.type === "status_update") {
           // Status update
+          latestTask = {
+            ...(latestTask || { id: update.taskId, contextId: update.contextId }),
+            status: update.status,
+          } as A2ATask;
           onUpdate({
             id: update.taskId,
             contextId: update.contextId,
             status: update.status,
           });
+          const state = update.status.state;
+          if (["completed", "failed", "canceled", "rejected"].includes(state)) {
+            this.pendingStreams.delete(requestId);
+            resolve(latestTask);
+          }
         } else if (update.type === "artifact_update") {
           // Artifact update
+          latestTask = {
+            ...(latestTask || { id: update.taskId, contextId: update.contextId, status: { state: "working" } }),
+            artifacts: [...(latestTask?.artifacts || []), update.artifact],
+          } as A2ATask;
           onUpdate({
             id: update.taskId,
             contextId: update.contextId,
@@ -238,9 +256,13 @@ export class A2AClient {
 
     const card = await response.json();
     
+    const endpointUrl = typeof card.url === "string" && card.url.trim()
+      ? this.normalizeDiscoveredUrl(card.url, agentUrl.origin)
+      : this.buildEndpointUrl(agentUrl.origin);
+
     return {
       ...card,
-      url,
+      url: endpointUrl,
     };
   }
 
@@ -440,8 +462,26 @@ export class A2AClient {
    * Get the A2A endpoint URL from agent card
    */
   private getA2AEndpoint(agent: RemoteAgent): string {
-    // Use the agent's URL directly or look for interface in capabilities
-    return agent.url;
+    return this.buildEndpointUrl(agent.url);
+  }
+
+  private buildEndpointUrl(url: string): string {
+    const endpoint = new URL(url);
+    if (endpoint.pathname === "/" || endpoint.pathname === "") {
+      endpoint.pathname = "/sendMessage";
+    }
+    return endpoint.toString();
+  }
+
+  private normalizeDiscoveredUrl(url: string, origin: string): string {
+    const parsed = new URL(url, origin);
+    if (parsed.hostname === "0.0.0.0" || parsed.hostname === "::") {
+      const originUrl = new URL(origin);
+      parsed.hostname = originUrl.hostname;
+      parsed.protocol = originUrl.protocol;
+      parsed.port = originUrl.port;
+    }
+    return parsed.toString();
   }
 
   /**
@@ -470,14 +510,14 @@ export class A2AClient {
   private buildAuthHeader(scheme: { type: string; scheme?: string; name?: string; location?: string }): string | null {
     switch (scheme.type) {
       case "http":
-        if (scheme.scheme?.toLowerCase() === "bearer") {
-          return `Bearer ${this.security.bearerToken || ""}`;
-        }
+                if (scheme.scheme?.toLowerCase() === "bearer") {
+                    return this.security.bearerToken ? `Bearer ${this.security.bearerToken}` : null;
+                }
         break;
       case "apiKey":
-        if (scheme.location === "header") {
-          return `${scheme.name} ${this.security.apiKey || ""}`;
-        }
+                if (scheme.location === "header") {
+                    return this.security.apiKey ? `${scheme.name} ${this.security.apiKey}` : null;
+                }
         break;
     }
     return null;

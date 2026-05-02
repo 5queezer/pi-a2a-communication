@@ -99,7 +99,7 @@ export function serializeConversation(messages: unknown[]): string;
 
 export interface Message {
   role: "user" | "assistant" | "system";
-  content: unknown[];
+  content: string | unknown[];
   timestamp?: number;
   usage?: {
     input?: number;
@@ -124,11 +124,30 @@ export interface CompleteResult {
   stopReason: string;
 }
 
+export interface AssistantMessage {
+  role: "assistant";
+  content: Array<{ type: "text"; text: string } | Record<string, unknown>>;
+  stopReason: string;
+  errorMessage?: string;
+}
+
+export interface Context {
+  systemPrompt?: string;
+  messages: Message[];
+  tools?: unknown[];
+}
+
 export function complete(
   model: unknown,
   params: { systemPrompt: string; messages: Message[] },
   options: CompleteOptions
 ): Promise<CompleteResult>;
+
+export function completeSimple(
+  model: unknown,
+  context: Context,
+  options: CompleteOptions & { timeoutMs?: number }
+): Promise<AssistantMessage>;
 
 export function StringEnum<T extends readonly string[]>(
   values: T,

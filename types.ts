@@ -203,6 +203,7 @@ export interface ServerConfig {
   port: number;
   host: string;
   basePath: string;
+  taskTimeout?: number;
   ssl?: {
     cert: string;
     key: string;

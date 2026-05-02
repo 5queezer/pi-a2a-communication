@@ -49,7 +49,7 @@ const DEFAULT_CONFIG: Partial<A2AConfig> = {
   server: {
     enabled: false,
     port: 10000,
-    host: "0.0.0.0",
+    host: "127.0.0.1",
     basePath: "/a2a",
   },
   discovery: {
@@ -58,7 +58,7 @@ const DEFAULT_CONFIG: Partial<A2AConfig> = {
     agentCardPath: "/.well-known/agent-card",
   },
   security: {
-    defaultScheme: "bearer",
+    defaultScheme: "none",
     verifySsl: true,
   },
 };
