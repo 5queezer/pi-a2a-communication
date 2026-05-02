@@ -51,7 +51,9 @@ export interface ExtensionContext {
   };
   model: unknown;
   modelRegistry: {
-    getApiKey: (model: unknown) => Promise<string>;
+    getApiKeyAndHeaders: (
+      model: unknown
+    ) => Promise<{ ok: true; apiKey?: string; headers?: Record<string, string> } | { ok: false; error: string }>;
   };
   sessionManager: {
     getBranch: () => unknown[];
@@ -115,7 +117,8 @@ export interface Message {
 }
 
 export interface CompleteOptions {
-  apiKey: string;
+  apiKey?: string;
+  headers?: Record<string, string>;
   signal?: AbortSignal;
 }
 

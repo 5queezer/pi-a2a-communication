@@ -563,7 +563,10 @@ export class A2AServer {
       throw new Error("Pi model is not available in the extension context");
     }
 
-    const apiKey = await this.ctx.modelRegistry.getApiKey(model);
+    const auth = await this.ctx.modelRegistry.getApiKeyAndHeaders(model);
+    if (auth.ok !== true) {
+      throw new Error((auth as { ok: false; error: string }).error);
+    }
     const context: LlmContext = {
       systemPrompt:
         "You are the Pi coding agent responding to an Agent2Agent (A2A) request. " +
@@ -578,9 +581,10 @@ export class A2AServer {
     };
 
     const response = await completeSimple(model as never, context, {
-      apiKey,
+      apiKey: auth.apiKey,
+      headers: auth.headers,
       timeoutMs: this.config.taskTimeout ?? 120000,
-    });
+    } as never);
 
     const text = this.assistantText(response);
     return text || "Pi completed the A2A task but returned no text output.";
