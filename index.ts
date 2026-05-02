@@ -104,9 +104,9 @@ export default function (pi: ExtensionAPI) {
   });
 
   /**
-   * Cleanup on session end
+   * Cleanup before Pi tears down or switches sessions.
    */
-  pi.on("session_end", async () => {
+  pi.on("session_shutdown", async () => {
     if (a2aServer) {
       await a2aServer.stop();
       a2aServer = null;
@@ -418,7 +418,12 @@ export default function (pi: ExtensionAPI) {
           await a2aServer.start();
           ctx.ui?.notify?.(`A2A server started on port ${port}`, "success");
         } catch (error) {
-          ctx.ui?.notify?.(`Failed to start server: ${error}`, "error");
+          a2aServer = null;
+          const message = error instanceof Error ? error.message : String(error);
+          const hint = message.includes("EADDRINUSE")
+            ? `Port ${port} is already in use, likely by an A2A server from another Pi session. Restart that Pi process or stop the process using the port.`
+            : `Failed to start server: ${error}`;
+          ctx.ui?.notify?.(hint, "error");
         }
       } else if (command === "stop") {
         if (!a2aServer?.isRunning()) {
