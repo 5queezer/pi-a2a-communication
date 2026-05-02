@@ -380,7 +380,7 @@ export class A2AClient {
     signal: AbortSignal,
     onUpdate: (update: StreamResponse) => void
   ): Promise<void> {
-    const url = this.getA2AEndpoint(agent);
+    const url = this.getA2AEndpoint(agent, "/sendStreamingMessage");
     const body = JSON.stringify(request);
     
     const headers: Record<string, string> = {
@@ -463,14 +463,14 @@ export class A2AClient {
   /**
    * Get the A2A endpoint URL from agent card
    */
-  private getA2AEndpoint(agent: RemoteAgent): string {
-    return this.buildEndpointUrl(agent.url);
+  private getA2AEndpoint(agent: RemoteAgent, endpointPath = "/sendMessage"): string {
+    return this.buildEndpointUrl(agent.url, endpointPath);
   }
 
-  private buildEndpointUrl(url: string): string {
+  private buildEndpointUrl(url: string, endpointPath = "/sendMessage"): string {
     const endpoint = new URL(url);
-    if (endpoint.pathname === "/" || endpoint.pathname === "") {
-      endpoint.pathname = "/sendMessage";
+    if (endpoint.pathname === "/" || endpoint.pathname === "" || endpoint.pathname === "/sendMessage" || endpoint.pathname === "/sendStreamingMessage") {
+      endpoint.pathname = endpointPath;
     }
     return endpoint.toString();
   }
