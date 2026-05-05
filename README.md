@@ -75,7 +75,8 @@ Configuration is stored in `~/.pi/agent/a2a/config.json` and `~/.pi/agent/a2a/ag
     "port": 10000,
     "host": "127.0.0.1",
     "basePath": "/a2a",
-    "executionMode": "session"
+    "executionMode": "session",
+    "sessionReplyMode": "await"
   },
   "discovery": {
     "cacheEnabled": true,
@@ -96,6 +97,7 @@ Configuration is stored in `~/.pi/agent/a2a/config.json` and `~/.pi/agent/a2a/ag
 /a2a-config security.defaultScheme apiKey
 /a2a-config server.port 8080
 /a2a-config server.executionMode session
+/a2a-config server.sessionReplyMode await
 ```
 
 ## Commands
@@ -146,8 +148,13 @@ Configuration is stored in `~/.pi/agent/a2a/config.json` and `~/.pi/agent/a2a/ag
 
 The server supports two execution modes:
 
-- `session` (default): incoming A2A tasks are submitted into the active Pi session with normal tools enabled. This is the mode to use when remote agents should cause visible Pi activity such as reading files, running commands, or editing code. The HTTP response confirms submission; watch the Pi session for progress and final results.
+- `session` (default): incoming A2A tasks are submitted into the active Pi session with normal tools enabled. This is the mode to use when remote agents should cause visible Pi activity such as reading files, running commands, or editing code.
 - `model`: incoming A2A tasks are answered directly by the configured model without filesystem or tool access. Use this for low-risk advisory endpoints.
+
+Session mode supports two reply modes via `server.sessionReplyMode`:
+
+- `await` (default): the HTTP/A2A response waits for the active Pi session's final assistant reply and returns it as the task artifact.
+- `submit`: the HTTP/A2A response immediately confirms submission and the caller must watch the Pi session for progress and final results.
 
 Because `session` mode can trigger tool-enabled coding-agent actions, keep the server bound to `127.0.0.1` for local use or configure bearer/API-key authentication before binding to non-loopback interfaces.
 

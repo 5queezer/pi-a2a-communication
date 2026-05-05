@@ -31,6 +31,8 @@ const DEFAULTS: A2AConfig = {
     basePath: "/a2a",
     // Submit incoming A2A tasks into the active Pi session by default so normal tools can run.
     executionMode: "session",
+    // Await the active Pi session's final reply by default so A2A callers receive an answer.
+    sessionReplyMode: "await",
   },
   discovery: {
     cacheEnabled: true,

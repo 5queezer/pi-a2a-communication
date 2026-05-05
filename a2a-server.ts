@@ -10,7 +10,6 @@ import * as https from "node:https";
 import * as fs from "node:fs";
 import { URL } from "node:url";
 import type { ExtensionContext } from "@mariozechner/pi-coding-agent";
-import { completeSimple } from "@mariozechner/pi-ai";
 import type { AssistantMessage, Context as LlmContext } from "@mariozechner/pi-ai";
 import type { 
   ServerConfig, 
@@ -30,6 +29,7 @@ import type {
 type TaskHandler = (task: A2ATask, onUpdate: (update: Partial<A2ATask>) => void) => Promise<A2ATask>;
 type SessionExecutor = {
   submitToSession?: (message: string) => void;
+  submitToSessionAndWait?: (message: string, timeoutMs: number) => Promise<string>;
 };
 
 /**
@@ -589,6 +589,7 @@ export class A2AServer {
       ],
     };
 
+    const { completeSimple } = await import("@mariozechner/pi-ai");
     const response = await completeSimple(model, context, {
       apiKey: auth.apiKey,
       headers: auth.headers,
@@ -599,23 +600,33 @@ export class A2AServer {
     return text || "Pi completed the A2A task but returned no text output.";
   }
 
-  private submitToActiveSession(message: string): string {
-    if (!this.sessionExecutor.submitToSession) {
-      throw new Error("A2A server is configured for session execution, but no Pi session executor is available");
+  private async submitToActiveSession(message: string): Promise<string> {
+    const sessionMessage = [
+      "A2A task received. Execute it in this Pi session with normal tools enabled.",
+      "",
+      message,
+    ].join("\n");
+
+    if ((this.config.sessionReplyMode ?? "await") === "submit") {
+      if (!this.sessionExecutor.submitToSession) {
+        throw new Error("A2A server is configured for session execution, but no Pi session executor is available");
+      }
+
+      this.sessionExecutor.submitToSession(sessionMessage);
+
+      return [
+        "A2A task submitted to the active Pi session for tool-enabled execution.",
+        "Watch the Pi session attached to this server for file/command activity and final results.",
+      ].join("\n");
     }
 
-    this.sessionExecutor.submitToSession(
-      [
-        "A2A task received. Execute it in this Pi session with normal tools enabled.",
-        "",
-        message,
-      ].join("\n")
-    );
+    if (!this.sessionExecutor.submitToSessionAndWait) {
+      throw new Error(
+        "A2A server is configured for awaited session replies, but no Pi session reply executor is available"
+      );
+    }
 
-    return [
-      "A2A task submitted to the active Pi session for tool-enabled execution.",
-      "Watch the Pi session attached to this server for file/command activity and final results.",
-    ].join("\n");
+    return this.sessionExecutor.submitToSessionAndWait(sessionMessage, this.config.taskTimeout ?? 120000);
   }
 
   private assistantText(message: AssistantMessage): string {
