@@ -29,6 +29,8 @@ const DEFAULTS: A2AConfig = {
     // Safe local default. Set to "0.0.0.0" only for multi-node use and pair it with bearer/apiKey auth.
     host: "127.0.0.1",
     basePath: "/a2a",
+    // Submit incoming A2A tasks into the active Pi session by default so normal tools can run.
+    executionMode: "session",
   },
   discovery: {
     cacheEnabled: true,

@@ -52,6 +52,8 @@ const DEFAULT_CONFIG: Partial<A2AConfig> = {
     // Safe local default. Set to "0.0.0.0" only for multi-node use and pair it with bearer/apiKey auth.
     host: "127.0.0.1",
     basePath: "/a2a",
+    // Submit incoming A2A tasks into the active Pi session by default so normal tools can run.
+    executionMode: "session",
   },
   discovery: {
     cacheEnabled: true,
@@ -95,7 +97,9 @@ export default function (pi: ExtensionAPI) {
         ctx.ui?.notify?.(message, isLoopback ? "warning" : "error");
         console.warn(`[pi-a2a] ${message}`);
       }
-      a2aServer = new A2AServer(config.server, config.security, ctx);
+      a2aServer = new A2AServer(config.server, config.security, ctx, {
+        submitToSession: (message) => pi.sendUserMessage(message, { deliverAs: "followUp" }),
+      });
       await a2aServer.start();
       ctx.ui?.notify?.(`A2A server started on ${config.server.host}:${config.server.port}`, "info");
     }
@@ -406,17 +410,22 @@ export default function (pi: ExtensionAPI) {
         }
 
         const port = parts[1] ? parseInt(parts[1], 10) : 10000;
+        const requestedMode = parts[2];
         const config = configManager!.getConfig();
+        const executionMode = requestedMode === "model" || requestedMode === "session"
+          ? requestedMode
+          : config.server.executionMode;
         
         a2aServer = new A2AServer(
-          { ...config.server, enabled: true, port },
+          { ...config.server, enabled: true, port, executionMode },
           config.security,
-          ctx
+          ctx,
+          { submitToSession: (message) => pi.sendUserMessage(message, { deliverAs: "followUp" }) }
         );
 
         try {
           await a2aServer.start();
-          ctx.ui?.notify?.(`A2A server started on port ${port}`, "success");
+          ctx.ui?.notify?.(`A2A server started on port ${port} (${executionMode ?? "session"} mode)`, "success");
         } catch (error) {
           a2aServer = null;
           const message = error instanceof Error ? error.message : String(error);
@@ -434,7 +443,7 @@ export default function (pi: ExtensionAPI) {
         await a2aServer.stop();
         ctx.ui?.notify?.("A2A server stopped", "success");
       } else {
-        ctx.ui?.notify?.("Usage: /a2a-server start [port] | /a2a-server stop", "warning");
+        ctx.ui?.notify?.("Usage: /a2a-server start [port] [session|model] | /a2a-server stop", "warning");
       }
     },
   });
@@ -584,7 +593,7 @@ Task Management:
   /a2a-cancel <task-id> [url]   - Cancel a task
 
 Server:
-  /a2a-server start [port]        - Start A2A server mode
+  /a2a-server start [port] [session|model] - Start A2A server mode
   /a2a-server stop                - Stop A2A server mode
 
 Configuration:

@@ -198,11 +198,19 @@ export interface ClientConfig {
 /**
  * Server configuration
  */
+export type ServerExecutionMode = "model" | "session";
+
 export interface ServerConfig {
   enabled: boolean;
   port: number;
   host: string;
   basePath: string;
+  /**
+   * How incoming A2A tasks are executed.
+   * - "session": submit the task into the active Pi session so normal tools can run.
+   * - "model": answer directly with the configured model only, without filesystem/tool access.
+   */
+  executionMode?: ServerExecutionMode;
   taskTimeout?: number;
   ssl?: {
     cert: string;

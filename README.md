@@ -73,8 +73,9 @@ Configuration is stored in `~/.pi/agent/a2a/config.json` and `~/.pi/agent/a2a/ag
   "server": {
     "enabled": false,
     "port": 10000,
-    "host": "0.0.0.0",
-    "basePath": "/a2a"
+    "host": "127.0.0.1",
+    "basePath": "/a2a",
+    "executionMode": "session"
   },
   "discovery": {
     "cacheEnabled": true,
@@ -94,6 +95,7 @@ Configuration is stored in `~/.pi/agent/a2a/config.json` and `~/.pi/agent/a2a/ag
 /a2a-config client.timeout 60000
 /a2a-config security.defaultScheme apiKey
 /a2a-config server.port 8080
+/a2a-config server.executionMode session
 ```
 
 ## Commands
@@ -130,12 +132,24 @@ Configuration is stored in `~/.pi/agent/a2a/config.json` and `~/.pi/agent/a2a/ag
 ### Server Mode
 
 ```bash
-# Start A2A server
+# Start A2A server in the default tool-enabled session mode
 /a2a-server start 8080
+
+# Start A2A server in explicit model-only mode
+/a2a-server start 8080 model
 
 # Stop A2A server
 /a2a-server stop
 ```
+
+### Server Execution Modes
+
+The server supports two execution modes:
+
+- `session` (default): incoming A2A tasks are submitted into the active Pi session with normal tools enabled. This is the mode to use when remote agents should cause visible Pi activity such as reading files, running commands, or editing code. The HTTP response confirms submission; watch the Pi session for progress and final results.
+- `model`: incoming A2A tasks are answered directly by the configured model without filesystem or tool access. Use this for low-risk advisory endpoints.
+
+Because `session` mode can trigger tool-enabled coding-agent actions, keep the server bound to `127.0.0.1` for local use or configure bearer/API-key authentication before binding to non-loopback interfaces.
 
 ### Help
 

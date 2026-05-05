@@ -28,6 +28,9 @@ import type {
  * Task handler function type
  */
 type TaskHandler = (task: A2ATask, onUpdate: (update: Partial<A2ATask>) => void) => Promise<A2ATask>;
+type SessionExecutor = {
+  submitToSession?: (message: string) => void;
+};
 
 /**
  * A2A Server class
@@ -42,11 +45,13 @@ export class A2AServer {
   private taskHandlers: Map<string, TaskHandler> = new Map();
   private subscribers: Map<string, Set<http.ServerResponse>> = new Map();
   private running = false;
+  private sessionExecutor: SessionExecutor;
 
-  constructor(config: ServerConfig, security: SecurityConfig, ctx: ExtensionContext) {
+  constructor(config: ServerConfig, security: SecurityConfig, ctx: ExtensionContext, sessionExecutor: SessionExecutor = {}) {
     this.config = config;
     this.security = security;
     this.ctx = ctx;
+    this.sessionExecutor = sessionExecutor;
     
     // Create default agent card for this pi instance
     this.agentCard = this.createAgentCard();
@@ -558,6 +563,10 @@ export class A2AServer {
    * Execute a task using pi's capabilities
    */
   private async executePiTask(message: string): Promise<string> {
+    if ((this.config.executionMode ?? "session") === "session") {
+      return this.submitToActiveSession(message);
+    }
+
     const model = this.ctx.model;
     if (!model) {
       throw new Error("Pi model is not available in the extension context");
@@ -570,7 +579,7 @@ export class A2AServer {
     const context: LlmContext = {
       systemPrompt:
         "You are the Pi coding agent responding to an Agent2Agent (A2A) request. " +
-        "Answer concisely. If the request needs filesystem or tool access, explain that this A2A bridge currently provides model-only execution.",
+        "Answer concisely. This server is configured for model-only execution, so if the request needs filesystem or tool access, explain that limitation.",
       messages: [
         {
           role: "user",
@@ -590,6 +599,25 @@ export class A2AServer {
     return text || "Pi completed the A2A task but returned no text output.";
   }
 
+  private submitToActiveSession(message: string): string {
+    if (!this.sessionExecutor.submitToSession) {
+      throw new Error("A2A server is configured for session execution, but no Pi session executor is available");
+    }
+
+    this.sessionExecutor.submitToSession(
+      [
+        "A2A task received. Execute it in this Pi session with normal tools enabled.",
+        "",
+        message,
+      ].join("\n")
+    );
+
+    return [
+      "A2A task submitted to the active Pi session for tool-enabled execution.",
+      "Watch the Pi session attached to this server for file/command activity and final results.",
+    ].join("\n");
+  }
+
   private assistantText(message: AssistantMessage): string {
     return message.content
       .filter((part): part is { type: "text"; text: string } => part.type === "text")
@@ -605,15 +633,14 @@ export class A2AServer {
     message: string,
     onProgress: (progress: string) => void
   ): Promise<string> {
-    // Simulate progress updates
-    onProgress("Analyzing request...");
-    await this.delay(500);
+    const mode = this.config.executionMode ?? "session";
+    onProgress(mode === "session" ? "Submitting task to active Pi session..." : "Analyzing request...");
+    await this.delay(250);
     
-    onProgress("Processing task...");
-    await this.delay(1000);
-    
-    onProgress("Generating response...");
-    await this.delay(500);
+    if (mode === "model") {
+      onProgress("Generating model-only response...");
+      await this.delay(250);
+    }
 
     return this.executePiTask(message);
   }
@@ -754,7 +781,7 @@ export class A2AServer {
   private createAgentCard(): AgentCard {
     return {
       name: "pi-coding-agent",
-      description: "pi coding agent exposed via A2A protocol",
+      description: `pi coding agent exposed via A2A protocol (${this.config.executionMode ?? "session"} execution mode)`,
       url: `http://${this.config.host}:${this.config.port}`,
       version: "1.0.0",
       provider: {
@@ -770,7 +797,7 @@ export class A2AServer {
         {
           id: "code-generation",
           name: "Code Generation",
-          description: "Generate code from natural language descriptions",
+          description: "Generate code from natural language descriptions; in session mode, tasks are submitted to the active Pi session with normal tools enabled",
           tags: ["code", "generation", "programming"],
           examples: ["Write a Python function to sort a list", "Create a React component"],
         },
